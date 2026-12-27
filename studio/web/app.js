@@ -33,17 +33,11 @@ function warn(text="") {
   $("error").textContent=text;
   $("error").hidden=!text;
 }
-function clearAuth() {
-  $("permit").checked=false;
-  $("profiles").replaceChildren();
-  $("profiles").hidden=true;
-  $("findProfiles").textContent="选择浏览器配置";
-  $("authInfo").textContent="默认公开访问";
-}
+const links=createSourcePanel({$,api,jsonPost,time,warn,onChange:updateSettings});
 function setSource(name, job=null) {
   sourceJob=job;
   warn();
-  if (name!=="link") clearAuth();
+  if (name!=="link") links.reset();
   $("source").hidden=name!=="local";
   $("remote").hidden=name!=="link";
   $("reuse").hidden=name!=="reuse";
@@ -71,7 +65,7 @@ function setFile(file) {
   $("dropIcon").setAttribute("href",file?"#i-wave":"#i-upload");
   if (file) {
     $("dropTitle").textContent=file.name;
-    $("dropInfo").textContent=(file.size/1048576).toFixed(1)+" MB  ·  点击更换文件";
+    $("dropInfo").textContent=sizeText(file.size)+"  ·  点击更换文件";
   } else {
     $("dropTitle").innerHTML="拖入音视频，或<span>选择文件</span>";
     $("dropInfo").textContent="支持 MP4、M4A、MP3、WAV、FLAC 等格式";
@@ -95,7 +89,7 @@ function updateSettings() {
     || (mode()!=="reuse" && errors.decode);
   $("unavailable").textContent=issue || "";
   $("unavailable").hidden=!issue;
-  $("start").disabled=busy || !config || Boolean(issue);
+  $("start").disabled=busy || !config || Boolean(issue) || (mode()==="link" && !links.ready());
   $("separateNote").textContent=separating ? "保留伴奏，已有伴奏时可关闭" : "保留全部声音，适合已有伴奏";
 }
 function reset() {
@@ -106,33 +100,6 @@ function reset() {
   setFile(null);
   setSource("local");
 }
-function profileIds() {return Array.from($("profiles").querySelectorAll("input:checked"), e=>e.value)}
-$("findProfiles").onclick=async ()=>{
-  clearAuth();
-  const button=$("findProfiles");
-  button.disabled=true;
-  try {
-    const profiles=await api("profiles",{method:"POST"});
-    if(mode()!=="link") return;
-    button.textContent="重新查找";
-    const box=$("profiles");
-    box.hidden=false;
-    for(const profile of profiles) {
-      const label=document.createElement("label"), check=document.createElement("input");
-      label.className="check";
-      check.type="checkbox"; check.value=profile.key;
-      check.onchange=()=>{
-        const count=profileIds().length;
-        $("authInfo").textContent=count?"本次已选 "+count+" 项":"默认公开访问";
-      };
-      label.append(check,document.createTextNode(profile.label));
-      box.append(label);
-    }
-    const note=document.createElement("small");
-    note.textContent=profiles.length?"只尝试勾选的配置，最后尝试公开访问。不会导出 Cookie。":"未找到可用的浏览器配置，可尝试公开访问或上传本地文件。";
-    box.append(note);
-  } catch(error) {warn(error.message)} finally {button.disabled=false}
-};
 $("drop").onclick=()=>$("file").click();
 $("file").onchange=event=>{if(event.target.files.length) setFile(event.target.files[0])};
 for (const event of ["dragover","drop"]) document.addEventListener(event,e=>e.preventDefault());
@@ -142,12 +109,6 @@ $("drop").ondrop=event=>{
   $("drop").classList.remove("over");
   if(event.dataTransfer.files.length!==1) return warn("一次拖入一个文件即可。");
   setFile(event.dataTransfer.files[0]);
-};
-$("url").oninput=()=>{
-  warn();
-  $("permit").checked=false;
-  for (const choice of $("profiles").querySelectorAll("input:checked")) choice.checked=false;
-  $("authInfo").textContent="默认公开访问";
 };
 $("link").onclick=()=>{setSource("link");$("url").focus()};
 $("local").onclick=()=>setSource("local");
@@ -182,11 +143,9 @@ $("start").onclick=async ()=>{
     } else {
       options.separate=$("separate").checked;
       if(from==="link"){
-        const url=$("url").value.trim();
-        if(!url) throw Error("请先粘贴视频链接。");
-        if(!$("permit").checked) throw Error("请确认你有权下载这条视频。");
-        job=await api("jobs",jsonPost({...options,url,authorized:true,profiles:profileIds()}));
-        clearAuth();
+        const selected=links.selection();
+        job=await api("jobs",jsonPost({...options,...selected}));
+        links.submitted(selected.preview_id);
       } else {
         if(!chosen) throw Error("请先选择音频或视频文件。");
         job=await api("jobs",{method:"POST",headers:{"Content-Type":"application/octet-stream",
@@ -276,6 +235,7 @@ function showPlayer(job){
   $("duration").textContent=time(stats?.seconds);
   $("seek").disabled=$("play").disabled=!ready;
   $("downloads").hidden=Boolean(job && !ready);
+  $("actualSize").textContent=ready ? sizeText(job.files.m4a.bytes) : "";
   $("again").hidden=!job?.can_reuse;
   const other=paired(job);
   $("compare").hidden=!other;
@@ -287,7 +247,7 @@ function showPlayer(job){
     if(file){
       link.href=url+kind+"?download=1";
       link.download=file.name;
-      link.title=file.name+" · "+(file.bytes/1048576).toFixed(1)+" MB";
+      link.title=file.name+" · "+sizeText(file.bytes);
     } else {
       link.removeAttribute("href");
       link.removeAttribute("download");

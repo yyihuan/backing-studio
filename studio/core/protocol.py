@@ -7,7 +7,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, field_validator
 
-type Kind = Literal["media", "pcm", "master", "m4a", "wav"]
+type Kind = Literal["media", "pcm", "master", "m4a", "wav", "inspection"]
 type Component = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,47}$")]
 
 

@@ -2,7 +2,7 @@ import math
 import shutil
 
 from ..core.protocol import Context, Plugin, Result, Strict, UserError
-from ..media import read_aac, resembles, transcode, true_peak, validate_pcm
+from ..media import M4A_TARGET_KBPS, read_aac, resembles, transcode, true_peak, validate_pcm
 
 
 class Format(Strict):
@@ -31,7 +31,7 @@ def encode(ctx, info, signal, peak, aac, master, check):
             "-c:a",
             "aac",
             "-b:a",
-            "320k",
+            f"{M4A_TARGET_KBPS}k",
             "-movie_timescale",
             str(info.samplerate),
             "-movflags",

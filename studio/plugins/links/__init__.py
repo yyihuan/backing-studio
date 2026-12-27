@@ -6,21 +6,22 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from pydantic import Field
-
-from ...core.protocol import Context, Plugin, Result, Strict, UserError
-from ...media import MAX_SECONDS
+from ...core.protocol import Context, Plugin, Result, UserError
+from ...core.source import FormatId, Inspection, SourceRequest
+from ...media import MAX_BYTES, MAX_SECONDS
 from ...paths import executable, ffmpeg
+from .metadata import FORMATS, SUMMARY, describe, label
 from .profiles import Profile, discover, selected
 from .sites import Target, identify, resolve
 
 
-class Link(Strict):
-    url: str = Field(max_length=4096)
-    profiles: list[str] = Field(default_factory=list, max_length=32)
+class Link(SourceRequest):
+    format_id: FormatId | None = None
 
 
-def command(target: Target, profile: Profile | None) -> list[str]:
+def command(
+    target: Target, profile: Profile | None, *, inspect: bool = False, format_id: str | None = None
+) -> list[str]:
     if getattr(sys, "frozen", False):
         path = executable("yt-dlp")
         if not path:
@@ -39,9 +40,6 @@ def command(target: Target, profile: Profile | None) -> list[str]:
             "1",
             "--use-extractors",
             target.extractor,
-            "--no-simulate",
-            "--no-overwrites",
-            "--no-mtime",
             "--no-colors",
             "--newline",
             "--socket-timeout",
@@ -50,12 +48,35 @@ def command(target: Target, profile: Profile | None) -> list[str]:
             "1",
             "--fragment-retries",
             "1",
+            "--ffmpeg-location",
+            ffmpeg(),
+        ]
+    )
+    if inspect:
+        cmd += [
+            "--simulate",
+            "--skip-download",
+            "--no-check-formats",
+            "--print",
+            f"video:STUDIO_METADATA {SUMMARY}",
+            "--print",
+            f"video:STUDIO_FORMATS {FORMATS}",
+        ]
+    else:
+        # 仅使用经过契约校验的编号，用全等过滤器避免把编号当成选择表达式。
+        selector = (
+            f"b*[format_id={format_id}][acodec!=none]"
+            if format_id
+            else "bestaudio/best[acodec!=none]"
+        )
+        cmd += [
+            "--no-simulate",
+            "--no-overwrites",
+            "--no-mtime",
             "--match-filters",
             f"!is_live & duration <=? {MAX_SECONDS}",
             "--max-filesize",
-            "2G",
-            "--ffmpeg-location",
-            ffmpeg(),
+            str(MAX_BYTES),
             "--progress",
             "--progress-delta",
             "0.5",
@@ -65,12 +86,13 @@ def command(target: Target, profile: Profile | None) -> list[str]:
             "after_move:STUDIO_TITLE %(title)j",
             "--print",
             "after_move:STUDIO_FILE %(filepath)j",
+            "--print",
+            "after_move:STUDIO_FORMAT %(format_id)j",
             "-f",
-            "bestaudio/best[acodec!=none]",
+            selector,
             "-o",
             "input.%(ext)s",
         ]
-    )
     if deno := executable("deno"):
         cmd += ["--js-runtimes", "deno:" + deno]
     if profile:
@@ -78,10 +100,20 @@ def command(target: Target, profile: Profile | None) -> list[str]:
     return [*cmd, "--", target.url]
 
 
-def attempt(ctx: Context, target: Target, profile: Profile | None, work: Path):
+def attempt(
+    ctx: Context,
+    target: Target,
+    profile: Profile | None,
+    work: Path,
+    *,
+    inspect: bool,
+    format_id: str | None,
+    profile_index: int | None,
+) -> tuple[Path | None, str, str | None]:
     title, output, category = "", None, "unavailable"
+    metadata, formats, actual = None, None, None
     with subprocess.Popen(
-        command(target, profile),
+        command(target, profile, inspect=inspect, format_id=format_id),
         cwd=work,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
@@ -92,8 +124,14 @@ def attempt(ctx: Context, target: Target, profile: Profile | None, work: Path):
     ) as proc:
         for line in proc.stdout:
             prefix, _, value = line.rstrip().partition(" ")
-            if prefix == "STUDIO_TITLE":
-                title = str(json.loads(value))[:140]
+            if prefix == "STUDIO_METADATA" and inspect:
+                metadata = json.loads(value)
+            elif prefix == "STUDIO_FORMATS" and inspect:
+                formats = json.loads(value)
+            elif prefix == "STUDIO_FORMAT":
+                actual = json.loads(value)
+            elif prefix == "STUDIO_TITLE":
+                title = label(json.loads(value), 140)
             elif prefix == "STUDIO_FILE":
                 path = work / json.loads(value)
                 if (
@@ -109,6 +147,8 @@ def attempt(ctx: Context, target: Target, profile: Profile | None, work: Path):
                 if match:
                     percent = min(100.0, float(match[1]))
                     ctx.report(percent / 100, f"正在获取音轨 · {percent:.0f}%")
+            elif "requested format is not available" in line.lower():
+                category = "format"
             elif any(
                 word in line.lower()
                 for word in (
@@ -125,12 +165,22 @@ def attempt(ctx: Context, target: Target, profile: Profile | None, work: Path):
                 category = "session"
             elif "timed out" in line.lower() or "network" in line.lower():
                 category = "network"
-        if proc.wait() == 0 and output is not None:
-            return output, title, None
+        if proc.wait() == 0:
+            if inspect:
+                if isinstance(metadata, dict) and isinstance(formats, list):
+                    info = describe(metadata, formats, target.extractor, profile_index)
+                    receipt = Inspection(version=1, canonical_url=target.url, source=info)
+                    output = work / "source.json"
+                    output.write_text(receipt.model_dump_json(), encoding="utf-8")
+                    return output, info.title[:140], None
+            elif output is not None:
+                if format_id and actual != format_id:
+                    return None, "", "format"
+                return output, title, None
     return None, "", category
 
 
-def download(ctx: Context, options: Link) -> Result:
+def obtain(ctx: Context, options: SourceRequest, *, inspect: bool) -> Result:
     target = resolve(identify(options.url))
     chosen = selected(options.profiles)
     reasons = set()
@@ -140,17 +190,27 @@ def download(ctx: Context, options: Link) -> Result:
         message = f"尝试已选浏览器 {i + 1} / {len(chosen)}" if profile else "正在公开访问"
         ctx.report(0.01, message)
         with TemporaryDirectory(dir=ctx.out) as tmp:
-            path, title, reason = attempt(ctx, target, profile, Path(tmp).resolve())
+            path, title, reason = attempt(
+                ctx,
+                target,
+                profile,
+                Path(tmp).resolve(),
+                inspect=inspect,
+                format_id=options.format_id if isinstance(options, Link) else None,
+                profile_index=i if profile else None,
+            )
             if path:
                 dest = ctx.out / path.name
                 path.replace(dest)
                 return Result(
                     version=1,
-                    files=[ctx.asset("media", dest)],
+                    files=[ctx.asset("inspection" if inspect else "media", dest)],
                     title=title,
                     metrics={"platform": target.extractor},
                 )
             reasons.add(reason)
+    if "format" in reasons:
+        raise UserError("所选音轨已不可用，请重新解析链接并选择音轨。")
     if "session" in reasons:
         raise UserError(
             "平台要求登录或限制访问。请在浏览器中确认能打开视频，重新选择配置，或使用本地文件。"
@@ -158,6 +218,14 @@ def download(ctx: Context, options: Link) -> Result:
     if "network" in reasons:
         raise UserError("连接平台失败，请检查网络或改用本地文件。")
     raise UserError("未取得音轨。请确认视频可访问、不是直播且没有超过时长或大小上限。")
+
+
+def inspect_source(ctx: Context, options: SourceRequest) -> Result:
+    return obtain(ctx, options, inspect=True)
+
+
+def download(ctx: Context, options: Link) -> Result:
+    return obtain(ctx, options, inspect=False)
 
 
 def probe():
@@ -174,18 +242,29 @@ def provision():
         RUNTIME[sys.platform].install(ASSETS / "bin")
 
 
-def build(url, keys):
+def build(url, keys, *, inspect=False, format_id=None):
     try:
         target = identify(url)
     except UserError:
         return None
-    return PLUGIN.bind(url=target.url, profiles=keys)
+    if inspect:
+        return INSPECT.bind(url=target.url, profiles=keys)
+    return PLUGIN.bind(url=target.url, profiles=keys, format_id=format_id)
 
 
 def choices():
     return [(p.key, p.label) for p in discover()]
 
 
+INSPECT = Plugin(
+    "ytdlp-inspect",
+    "解析链接",
+    (None,),
+    ("inspection",),
+    SourceRequest,
+    inspect_source,
+    timeout=100,
+)
 PLUGIN = Plugin(
     "ytdlp", "获取音源", (None,), ("media",), Link, download, probe=probe, provision=provision
 )

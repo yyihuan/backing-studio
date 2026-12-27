@@ -4,6 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="studio" content="__SESSION__"><meta name="theme-color" content="#f6f5f1">
 <title>伴奏工坊</title><link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/style.css">
+<script defer src="/source.js"></script>
 <script defer src="/app.js"></script>
 </head>
 <body>
@@ -44,10 +45,25 @@
 </button>
 </div>
 <div id="remote" hidden>
-<input id="url" type="url" inputmode="url" spellcheck="false" autocomplete="off" maxlength="4096" placeholder="粘贴 B 站或 YouTube 视频链接" aria-label="视频链接">
+<div class="urlBar"><input id="url" type="url" inputmode="url" spellcheck="false" autocomplete="off" maxlength="4096" placeholder="粘贴 B 站或 YouTube 视频链接" aria-label="视频链接" aria-describedby="inspectStatus">
+<button id="inspect" disabled>解析链接</button></div>
 <div class="row auth"><button id="findProfiles" class="text-button">选择浏览器配置</button><small id="authInfo">默认公开访问</small></div>
 <div id="profiles" hidden></div>
-<label class="check permit"><input type="checkbox" id="permit">我有权下载此内容，且不含受版权保护的音乐</label>
+<small id="inspectStatus" role="status">粘贴后自动解析公开信息，确认制作后才下载音频。</small>
+<section id="sourceInfo" aria-labelledby="songName" hidden>
+<div class="song">
+<div class="songIcon"><svg aria-hidden="true"><use href="#i-wave"/></svg></div>
+<div><h3 id="songName" dir="auto"></h3><small id="videoName" dir="auto" hidden></small><small id="songMeta"></small></div>
+</div>
+<div class="row sourceHeading"><strong id="sourceCount">可选音源</strong><span id="topRate"></span></div>
+<div id="audioOptions" role="radiogroup" aria-labelledby="sourceCount"></div>
+<small id="streamNote" hidden></small>
+<details id="calculation">
+<summary class="row estimate"><span>预计导出 M4A <strong id="estimated"></strong></span><span class="basis"><span id="estimateBasis"></span><svg aria-hidden="true"><use href="#i-help"/></svg></span></summary>
+<p id="sizeExplanation"></p>
+</details>
+</section>
+<label class="check permit" hidden><input type="checkbox" id="permit">我有权下载此内容，且不含受版权保护的音乐</label>
 </div>
 <div id="reuse" hidden><div class="circle"><svg><use href="#i-wave"/></svg></div><div><strong id="baseName"></strong><small>使用原调母带，无需重复分离</small></div><button id="newSource" aria-label="更换音源"><svg><use href="#i-x"/></svg></button></div>
 <div class="option row" id="separation"><div><label for="separate">去除人声</label><small id="separateNote">保留伴奏，已有伴奏时可关闭</small></div>
@@ -59,7 +75,7 @@
 <div class="ticks"><span>−12</span><span>−6</span><span>0</span><span>+6</span><span>+12</span></div>
 <small id="large" hidden>变调幅度较大，建议戴耳机检查鼓点、弦乐和尾音。</small>
 </div>
-<div class="option row format"><div><span class="label">导出格式</span><small>高码率 M4A</small></div><label class="check"><input id="wav" type="checkbox">另存 24 位 WAV</label></div>
+<div class="option row format"><div><span class="label">导出格式</span><small id="outputHint">高码率 M4A</small></div><label class="check"><input id="wav" type="checkbox">另存 24 位 WAV</label></div>
 <p role="status" id="unavailable" hidden></p>
 <p role="alert" id="error" hidden></p>
 <button class="primary" id="start" disabled><svg><use href="#i-wave"/></svg><span>开始制作</span></button>
@@ -77,7 +93,7 @@
 <span id="position">0:00</span><div class="wave"><canvas id="wave"></canvas><input id="seek" type="range" disabled min="0" max="1000" value="0" aria-label="播放位置"></div><span id="duration">0:00</span>
 </div>
 <audio id="audio" preload="metadata"></audio>
-<div class="downloads" id="downloads"><a id="m4a" aria-disabled="true"><svg><use href="#i-upload"/></svg>下载 M4A</a><a id="wavFile" hidden><svg><use href="#i-upload"/></svg>下载 WAV</a></div>
+<div class="downloads" id="downloads"><a id="m4a" aria-disabled="true"><svg><use href="#i-upload"/></svg>下载 M4A<span id="actualSize"></span></a><a id="wavFile" hidden><svg><use href="#i-upload"/></svg>下载 WAV</a></div>
 <div id="work" hidden><div class="progressLine"><i id="progress"></i></div><div class="row"><span id="workText" aria-live="polite"></span><button id="stop">取消任务</button></div></div>
 <div class="versionTools"><button id="compare" hidden></button><button id="again" hidden>用原调母带再做一版 <svg><use href="#i-arrow"/></svg></button></div>
 </div>
@@ -95,6 +111,10 @@
 <p>本地文件通过本机回环地址传给程序。单次选择一个文件，最大 <span id="limits">2 GiB，30 分钟</span>。视频取第一条音轨。</p>
 <p>链接支持 B 站和 YouTube 的单条视频。只下载有权使用且不含受版权保护音乐的内容。若已有自己的录音，请直接使用本地文件。</p>
 <p>仅在点击查找时列出可用的浏览器配置。勾选后，yt-dlp 会按顺序尝试所选配置，再尝试公开访问。授权范围是所选浏览器配置，建议选专用配置。程序不显示或导出 Cookie 内容。系统可能会弹出授权提示。</p>
+<h3>怎么看音源</h3>
+<p>粘贴链接会先读取公开信息。平台提供了曲名和歌手时会单独列出，其他情况显示视频标题和发布者。手动输入后按回车或点「解析链接」。更换配置后请重新解析。</p>
+<p>优先列出独立音轨，默认选中当前能读到的最高码率。kbps 表示每秒的千比特数，编码不同，单看这个数字无法判断听感。只有带画面的视频可用时，下载量包含画面。</p>
+<p>「约」表示估算。音源大小优先用平台给出的文件大小，缺失时按码率和时长估算。M4A 用导出目标码率乘以时长，再除以 8 换成字节。1 MB 按 100 万字节算。重新编码无法补回原音质，实际大小以成品为准。</p>
 <h3>音高与听感</h3>
 <p>已是伴奏可关闭去人声。每一格是一个半音，正数升调，负数降调，速度保持不变。0 会跳过升降调。大幅变调可能影响音色，请重点听鼓点、弦乐和尾音。</p>
 <h3>试听与保存</h3>

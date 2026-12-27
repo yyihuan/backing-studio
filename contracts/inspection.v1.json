@@ -1,0 +1,206 @@
+{
+  "$defs": {
+    "AudioOption": {
+      "additionalProperties": false,
+      "properties": {
+        "channels": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Channels"
+        },
+        "codec": {
+          "maxLength": 40,
+          "title": "Codec",
+          "type": "string"
+        },
+        "container": {
+          "maxLength": 16,
+          "title": "Container",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,79}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "includes_video": {
+          "default": false,
+          "title": "Includes Video",
+          "type": "boolean"
+        },
+        "kbps": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Kbps"
+        },
+        "kbps_estimated": {
+          "default": false,
+          "title": "Kbps Estimated",
+          "type": "boolean"
+        },
+        "language": {
+          "default": "",
+          "maxLength": 40,
+          "title": "Language",
+          "type": "string"
+        },
+        "rate": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rate"
+        },
+        "size_bytes": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Size Bytes"
+        },
+        "size_estimated": {
+          "default": false,
+          "title": "Size Estimated",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "codec",
+        "container"
+      ],
+      "title": "AudioOption",
+      "type": "object"
+    },
+    "SourceInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "artist": {
+          "default": "",
+          "maxLength": 160,
+          "title": "Artist",
+          "type": "string"
+        },
+        "formats": {
+          "items": {
+            "$ref": "#/$defs/AudioOption"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "title": "Formats",
+          "type": "array"
+        },
+        "platform": {
+          "maxLength": 40,
+          "minLength": 1,
+          "title": "Platform",
+          "type": "string"
+        },
+        "profile_index": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 32,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Profile Index"
+        },
+        "seconds": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seconds"
+        },
+        "title": {
+          "maxLength": 240,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "track": {
+          "default": "",
+          "maxLength": 200,
+          "title": "Track",
+          "type": "string"
+        },
+        "uploader": {
+          "default": "",
+          "maxLength": 160,
+          "title": "Uploader",
+          "type": "string"
+        }
+      },
+      "required": [
+        "platform",
+        "title",
+        "formats"
+      ],
+      "title": "SourceInfo",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "canonical_url": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Canonical Url",
+      "type": "string"
+    },
+    "source": {
+      "$ref": "#/$defs/SourceInfo"
+    },
+    "version": {
+      "const": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version",
+    "canonical_url",
+    "source"
+  ],
+  "title": "Inspection",
+  "type": "object"
+}

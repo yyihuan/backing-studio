@@ -28,7 +28,8 @@ def main():
     run(sys.executable, "-m", "ruff", "check", *targets)
     run(sys.executable, "-m", "ruff", "format", "--check", *targets)
     if shutil.which("node"):
-        run("node", "--check", "studio/web/app.js")
+        for script in sorted((ROOT / "studio/web").glob("*.js")):
+            run("node", "--check", str(script.relative_to(ROOT)))
     excludes = []
     if not args.engine:
         excludes.append("not engine")

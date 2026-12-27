@@ -1,6 +1,8 @@
 flowchart TD
-  Local[本地音视频] --> Decode[提取第一条音轨]
-  Remote[授权链接] -->|获取音源| Decode
+  Remote[粘贴视频链接] --> Review[解析标题、音轨与大小]
+  Review --> Select[选音源并确认制作]
+  Select -->|只取所选格式| Decode[解码为立体声]
+  Local[本地音视频] -->|第一条音轨| Decode
   Decode -->|去人声| Backing[分离伴奏]
   Decode -->|保留全部声音| Base[原调母带]
   Backing --> Base

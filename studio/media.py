@@ -11,6 +11,14 @@ from .paths import ffmpeg
 
 Semitones = Annotated[int, Field(ge=-12, le=12)]
 MAX_SECONDS = 30 * 60
+MAX_BYTES = 2 * 1024**3
+M4A_TARGET_KBPS = 320
+
+
+def byte_estimate(seconds: float, kbps: float) -> int:
+    return max(1, round(seconds * kbps * 1000 / 8))
+
+
 RATES = (44100, 48000)
 # 只解析媒体容器。排除会跟随外部文件、网络地址的播放列表和脚本。
 FORMATS = "mov,mp4,m4a,3gp,3g2,mj2,mp3,flac,wav,aac,matroska,webm,ogg,avi,asf,mpeg,mpegts,aiff,ape,wv,caf,flv,amr,ac3,eac3,opus"

@@ -102,6 +102,19 @@
     "params": {
       "additionalProperties": false,
       "properties": {
+        "format_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Format Id"
+        },
         "profiles": {
           "items": {
             "type": "string"
@@ -112,6 +125,7 @@
         },
         "url": {
           "maxLength": 4096,
+          "minLength": 1,
           "title": "Url",
           "type": "string"
         }
@@ -124,6 +138,39 @@
     },
     "produces": [
       "media"
+    ]
+  },
+  "ytdlp-inspect": {
+    "accepts": [],
+    "consumes": [
+      null
+    ],
+    "params": {
+      "additionalProperties": false,
+      "properties": {
+        "profiles": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Profiles",
+          "type": "array"
+        },
+        "url": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "title": "SourceRequest",
+      "type": "object"
+    },
+    "produces": [
+      "inspection"
     ]
   }
 }

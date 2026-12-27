@@ -1,6 +1,7 @@
 """使用隔离的浏览器上下文和合成信号，不读取个人浏览器数据。"""
 
 import asyncio
+import json
 import os
 import sys
 
@@ -53,8 +54,8 @@ async def test_source_choices_mobile_and_reset(page, monkeypatch):
     await page.click("#close")
     await page.click("#link")
     await page.locator("#url").fill("https://youtu.be/abcdefgHI_9")
-    await page.click("#start")
-    await expect(page.locator("#error")).to_contain_text("确认")
+    await expect(page.locator("#start")).to_be_disabled()
+    await expect(page.locator("#inspect")).to_be_enabled()
     assert not calls
     await page.click("#findProfiles")
     await expect(page.locator("#profiles input")).to_have_count(2)
@@ -62,7 +63,7 @@ async def test_source_choices_mobile_and_reset(page, monkeypatch):
     assert calls == [1]
     await page.get_by_label("Edge · Default").check()
     await expect(page.locator("#authInfo")).to_contain_text("1 项")
-    await page.locator("#permit").check()
+    await expect(page.locator("#permit")).to_be_hidden()
     await page.locator("#url").fill("https://youtu.be/abcdefgHI_7")
     await expect(page.locator("#permit")).not_to_be_checked()
     await expect(page.locator("#profiles input:checked")).to_have_count(0)
@@ -187,36 +188,14 @@ async def test_video_to_backing_in_chrome(page, tmp_path):
     await expect(page.locator("#count")).to_have_text("3")
 
 
-@pytest.fixture
-def link_replay(monkeypatch, loopback_info):
-    """在测试工作进程内替换站点元数据。正常入口没有替换参数。"""
-    from studio.core import runner
-
-    shim = """
-import sys
-from studio.__main__ import main
-from studio.plugins import links
-info = sys.argv.pop(1)
-original = links.command
-def replay(target, profile):
-    assert profile is None and target.url in {
-        'https://www.youtube.com/watch?v=abcdefgHI_9',
-        'https://www.bilibili.com/video/BV13x41117TL/?p=2',
-    }
-    args = original(target, profile)
-    assert args[-2:] == ['--', target.url]
-    return [*args[:-2], '--load-info-json', info]
-links.command = replay
-raise SystemExit(main())
-"""
-    monkeypatch.setattr(
-        runner, "self_command", lambda: [sys.executable, "-c", shim, str(loopback_info)]
-    )
-
-
 async def test_link_to_audio_download(page, live_app, link_replay, tmp_path):
     await page.click("#link")
     await page.fill("#url", "https://youtu.be/abcdefgHI_9")
+    await page.press("#url", "Enter")
+    await expect(page.locator("#songName")).to_have_text("本地测试", timeout=15000)
+    await expect(page.locator("#estimated")).to_have_text("约 80 KB")
+    await page.click("#start")
+    await expect(page.locator("#error")).to_contain_text("确认")
     await page.check("#permit")
     await page.uncheck("#separate")
     await page.click("#start")
@@ -240,6 +219,8 @@ async def test_link_to_audio_download(page, live_app, link_replay, tmp_path):
 async def test_bilibili_to_lower_backing_track(page, live_app, link_replay, tmp_path):
     await page.click("#link")
     await page.fill("#url", "https://www.bilibili.com/video/BV13x41117TL?p=2&t=74")
+    await page.click("#inspect")
+    await expect(page.locator("#songName")).to_have_text("本地测试", timeout=15000)
     await page.check("#permit")
     await page.check("#wav")
     for _ in range(3):
@@ -258,3 +239,139 @@ async def test_bilibili_to_lower_backing_track(page, live_app, link_replay, tmp_
     assert len(x) == 2 * rate
     hz = np.argmax(np.abs(np.fft.rfft(x[:, 0]))) * rate / len(x)
     assert hz == pytest.approx(440 * 2 ** (-3 / 12), abs=0.6)
+
+
+async def test_paste_choose_lower_stream_and_verify_signal(
+    page, live_app, link_replay, loopback_info, transfers, tmp_path
+):
+    """两档音源用不同频率，验证选中的文件确实进入了导出步骤。"""
+    data = json.loads(loopback_info.read_text("utf-8"))
+    low = tmp_path / "low.wav"
+    sf.write(low, make_tone(rate=22050, hz=660), 22050, subtype="PCM_16")
+    url = data.pop("url")
+    data.update(
+        track="<i>测试曲</i>",
+        artist="示例作者",
+        uploader="发布者甲",
+        formats=[
+            dict(
+                format_id="low",
+                url=url.replace("fixture.wav", "low.wav"),
+                vcodec="none",
+                acodec="pcm_s16le",
+                ext="wav",
+                asr=22050,
+                abr=705.6,
+                filesize=low.stat().st_size,
+            ),
+            dict(
+                format_id="high",
+                url=url,
+                vcodec="none",
+                acodec="pcm_f32le",
+                ext="wav",
+                asr=44100,
+                abr=2822.4,
+            ),
+        ],
+    )
+    loopback_info.write_text(json.dumps(data), encoding="utf-8")
+    await page.click("#link")
+    await page.locator("#url").evaluate("""el=>{
+        el.value="https://youtu.be/abcdefgHI_9";
+        el.dispatchEvent(new InputEvent("input",{inputType:"insertFromPaste",bubbles:true}));
+    }""")
+    await expect(page.locator("#sourceInfo")).to_be_visible(timeout=15000)
+    await expect(page.locator("#songName")).to_have_text("<i>测试曲</i> · 示例作者")
+    await expect(page.locator("#songName i")).to_have_count(0)
+    await expect(page.locator("#videoName")).to_contain_text("本地测试")
+    await expect(page.locator("#songMeta")).to_contain_text("YouTube · 0:02")
+    await expect(page.locator("#topRate")).to_contain_text("2822.4 kbps")
+    await expect(page.locator("#audioOptions :checked")).to_have_value("high")
+    await expect(page.locator("#audioOptions .audioOption")).to_have_count(2)
+    await expect(page.locator("#estimated")).to_have_text("约 80 KB")
+    for width in [320, 390, 780, 801, 1024, 1380]:
+        await page.set_viewport_size({"width": width, "height": 820})
+        assert await page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    await page.locator("#calculation summary").click()
+    await expect(page.locator("#sizeExplanation")).to_contain_text("2 秒 × 320 kbps")
+    await expect(page.locator("#sizeExplanation")).to_contain_text("706 KB")
+    await page.locator('#audioOptions input[value="low"]').check()
+    await expect(page.locator("#sizeExplanation")).to_contain_text("176 KB")
+    await expect(page.locator("#audioOptions :checked")).to_have_value("low")
+    await expect(page.locator("#estimated")).to_have_text("约 80 KB")
+    assert not transfers and not live_app[2][server.JOBS].items
+    await page.check("#permit")
+    await page.uncheck("#separate")
+    await page.check("#wav")
+    await page.click("#start")
+    await expect(page.locator("#state")).to_have_attribute("data-state", "done", timeout=45000)
+    await expect(page.locator("#actualSize")).to_contain_text("KB")
+    assert transfers == [("GET", "/low.wav")]
+    target = tmp_path / "selected.wav"
+    await save(page, "#wavFile", target)
+    samples, rate = sf.read(target)
+    hz = np.argmax(np.abs(np.fft.rfft(samples[:, 0]))) * rate / len(samples)
+    assert hz == pytest.approx(660, abs=0.5)
+
+
+async def test_abort_stale_or_changed_selection(page, live_app, monkeypatch):
+    from studio import previews
+    from studio.core.source import Inspection
+    from studio.plugins.links.metadata import describe
+
+    started = asyncio.Event()
+    aborted = asyncio.Event()
+    attempts = []
+
+    async def source(directory, form):
+        attempts.append(form.profiles)
+        if len(attempts) < 3:
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                aborted.set()
+        info = describe(
+            {"title": "示例标题"},
+            [{"format_id": "18", "acodec": "opus", "vcodec": "vp9", "tbr": 9000, "ext": "webm"}],
+            "youtube",
+            0 if form.profiles else None,
+        )
+        return Inspection(version=1, canonical_url=form.url, source=info)
+
+    monkeypatch.setattr(previews, "inspect_link", source)
+    monkeypatch.setattr(server, "choices", lambda: {"example": "Firefox · 示例"})
+    await page.click("#link")
+    await page.fill("#url", "https://youtu.be/abcdefgHI_9")
+    await page.click("#inspect")
+    await asyncio.wait_for(started.wait(), timeout=5)
+    await page.fill("#url", "https://youtu.be/abcdefgHI_8")
+    await asyncio.wait_for(aborted.wait(), timeout=5)
+    started.clear()
+    aborted.clear()
+    await expect(page.locator("#sourceInfo")).to_be_hidden()
+    await expect(page.locator("#start")).to_be_disabled()
+    await page.click("#inspect")
+    await asyncio.wait_for(started.wait(), timeout=5)
+    await page.click("#inspect")
+    await asyncio.wait_for(aborted.wait(), timeout=5)
+    await expect(page.locator("#inspectStatus")).to_contain_text("已取消")
+    await page.click("#inspect")
+    await expect(page.locator("#topRate")).to_contain_text("未提供")
+    await expect(page.locator("#estimated")).to_contain_text("无法估算")
+    await expect(page.locator("#streamNote")).to_contain_text("包含视频")
+    await page.check("#permit")
+    await page.click("#findProfiles")
+    await expect(page.locator("#start")).to_be_disabled()
+    await expect(page.locator("#permit")).not_to_be_checked()
+    await page.get_by_label("Firefox · 示例").check()
+    await page.click("#inspect")
+    await expect(page.locator("#songMeta")).to_contain_text("已选配置 1")
+    await page.check("#permit")
+    await page.get_by_label("Firefox · 示例").uncheck()
+    await expect(page.locator("#sourceInfo")).to_be_hidden()
+    await expect(page.locator("#permit")).not_to_be_checked()
+    await expect(page.locator("#start")).to_be_disabled()
+    assert attempts == [[], [], [], ["example"]]
+    assert not live_app[2][server.JOBS].items

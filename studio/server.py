@@ -13,14 +13,16 @@ from urllib.parse import quote, unquote
 from aiohttp import web
 from pydantic import ValidationError
 
-from .catalog import Settings, Submission, choices, finish, prepare
+from .catalog import ReviewedSubmission, Settings, Submission, choices, finish, prepare
 from .core.jobs import Job, Jobs
 from .core.protocol import Asset, Plan, UserError
+from .core.source import SourceRequest
 from .diagnostics import active, capabilities
-from .media import MAX_SECONDS
+from .media import MAX_BYTES, MAX_SECONDS
 from .paths import WEB
+from .previews import Previews
 
-MAX_BYTES = 2 * 1024**3
+PREVIEWS = web.AppKey("previews", Previews)
 JOBS = web.AppKey("jobs", Jobs)
 TOKEN = web.AppKey("token", str)
 CONFIG = web.AppKey("config", dict)
@@ -144,6 +146,17 @@ async def upload_to(request, root: Path) -> Asset:
     return asset
 
 
+def check_profiles(app, keys):
+    if len(set(keys)) != len(keys) or not set(keys).issubset(app[SCANNED]):
+        raise UserError("请重新查找并选择本机浏览器。")
+
+
+async def inspect_source(request):
+    form = await read_options(request, SourceRequest)
+    check_profiles(request.app, form.profiles)
+    return web.json_response(await request.app[PREVIEWS].create(form))
+
+
 async def submit(request):
     app = request.app
     upload = request.content_type == "application/octet-stream"
@@ -151,18 +164,22 @@ async def submit(request):
         form = Submission.model_validate_json(unquote(request.headers.get("X-Settings", "")))
         title = Path(unquote(request.headers.get("X-Name", "本地音频"))).stem
     else:
-        form = await read_options(request, Submission)
-        title = "在线音源"
-    plan = prepare(form, upload)
-    require(app, plan)
-    if not set(form.profiles).issubset(app[SCANNED]):
-        raise UserError("请重新查找并选择本机浏览器。")
+        form = await read_options(request, ReviewedSubmission)
     async with app[GATE]:
+        if not upload:
+            check_profiles(app, form.profiles)
+            inspection = app[PREVIEWS].review(form)
+            form = form.model_copy(update={"url": inspection.canonical_url})
+            title = inspection.source.title
+        plan = prepare(form, upload)
+        require(app, plan)
         jobs = app[JOBS]
         root = jobs.reserve()
         try:
             source = await upload_to(request, root) if upload else None
             job = jobs.submit(root, title, form.semitones, form.separate, plan, source)
+            if not upload:
+                del app[PREVIEWS].items[form.preview_id]
         except BaseException:
             shutil.rmtree(root, ignore_errors=True)
             raise
@@ -211,13 +228,15 @@ async def media(request):
 def create_app(host: str, directory: Path) -> web.Application:
     app = web.Application(middlewares=[guard], client_max_size=16384)
     app[HOST], app[TOKEN], app[JOBS] = host, secrets.token_urlsafe(24), Jobs(directory)
+    app[PREVIEWS] = Previews(app[JOBS].directory)
     app[CONFIG], app[SCANNED], app[GATE] = capabilities(), set(), asyncio.Lock()
     app.add_routes(
         [
             web.get("/", index),
-            web.get(r"/{asset:app\.js|style\.css|mark\.svg|deck\.svg}", static),
+            web.get(r"/{asset:app\.js|source\.js|style\.css|mark\.svg|deck\.svg}", static),
             web.get("/api/setup", setup),
             web.post("/api/profiles", profiles),
+            web.post("/api/inspect", inspect_source),
             web.get("/api/jobs", list_jobs),
             web.post("/api/jobs", submit),
             web.post("/api/jobs/{id}/retune", retune),
@@ -228,6 +247,7 @@ def create_app(host: str, directory: Path) -> web.Application:
     )
 
     async def close(server):
+        await server[PREVIEWS].close()
         await server[JOBS].close()
 
     app.on_shutdown.append(close)

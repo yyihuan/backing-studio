@@ -30,7 +30,8 @@
         "pcm",
         "master",
         "m4a",
-        "wav"
+        "wav",
+        "inspection"
       ],
       "type": "string"
     }

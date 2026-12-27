@@ -102,7 +102,7 @@ def test_fallback_is_scoped(tmp_path, monkeypatch):
     monkeypatch.setattr(profiles, "discover", lambda: picks)
     seen = []
 
-    def attempt(ctx, target, p, folder):
+    def attempt(ctx, target, p, folder, **options):
         seen.append(p)
         if p is not None:
             (folder / "partial").touch()
@@ -128,9 +128,9 @@ def test_real_ytdlp_with_loopback_media(tmp_path, monkeypatch, tone, loopback_in
     info = loopback_info
     original = links.command
 
-    def replay(target, profile):
+    def replay(target, profile, **options):
         assert profile is None
-        return [*original(target, profile)[:-2], "--load-info-json", str(info)]
+        return [*original(target, profile, **options)[:-2], "--load-info-json", str(info)]
 
     monkeypatch.setattr(links, "command", replay)
     request = Request(version=1, folder="stage", plugin="ytdlp", source=None, params={})

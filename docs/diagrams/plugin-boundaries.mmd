@@ -1,8 +1,11 @@
 flowchart TD
-  Web[本机网页与服务] -->|任务参数| Catalog[组装入口]
+  Web[本机网页与服务] -->|提交制作参数| Catalog[组装入口]
+  Web -->|先看音源| Inspect[链接解析与短期清单]
+  Inspect -->|独立解析进程| Runner[进程管理]
+  Inspect -.->|核对所选音轨| Catalog
   Catalog -->|步骤计划| Jobs[任务队列]
   Catalog -.->|启动时登记| Registry[插件登记表]
-  Jobs -->|分步执行| Runner[进程管理]
+  Jobs -->|分步执行| Runner
   Runner -->|请求 JSON| Worker[独立工作进程]
   Registry -->|选定一个插件| Worker
   Worker -->|读写文件| Files[任务专用目录]

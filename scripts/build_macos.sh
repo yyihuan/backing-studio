@@ -2,9 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export MACOSX_DEPLOYMENT_TARGET=14.0
-name=伴奏工坊.app
-id=local.backingstudio.launcher
-version=$(.venv/bin/python -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
+settings=$(.venv/bin/python -m scripts.install_macos --build-settings "$@")
+IFS='|' read -r name id state version <<< "$settings"
 mkdir -p build
 work=$(mktemp -d build/launcher-XXXXXXXX)
 trap 'rm -rf "$work"' EXIT
@@ -17,7 +16,8 @@ cat > "$target/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>$id</string>
-<key>CFBundleName</key><string>伴奏工坊</string>
+<key>CFBundleName</key><string>${name%.app}</string>
+<key>StudioDataFolder</key><string>$state</string>
 <key>CFBundleExecutable</key><string>BackingStudio</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>Logo</string>

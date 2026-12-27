@@ -9,6 +9,7 @@
 | 想做的事 | 首先查看 | 应该保持不变的部分 |
 | --- | --- | --- |
 | yt-dlp 再支持一个视频站 | [站点规则](../studio/plugins/links/sites.py) 的 `SITES`，以及链接测试 | 分离算法、队列、进程管理 |
+| 调整音源展示、码率或大小估算 | [元数据归一化](../studio/plugins/links/metadata.py)、[音源契约](../studio/core/source.py)、[估算参数](../studio/media.py) 和 [链接界面](../studio/web/source.js) | 队列、分离算法、移调引擎 |
 | 另接一个音源服务 | [组装入口](../studio/catalog.py) 的 `SOURCES` 和新提供方 | 原有下载器、音频处理 |
 | 替换去人声模型 | [当前分离插件](../studio/plugins/roformer/__init__.py) 和 `ROLES["separate"]` | 链接、母带复用、播放器 |
 | 大幅升降调引入 Agent | `ROLES["pitch"]` 对应的处理插件 | 下载和分离插件、任务目录、发布入口 |
@@ -17,9 +18,18 @@
 
 `studio/core` 只认识契约、进程和任务。它不能依赖 HTTP、站点、模型和数值库。插件只能依赖核心契约、公共媒体工具、资源和安装逻辑，彼此不能导入。测试直接检查导入方向。注册表只接受显式登记的受信代码，重启后生效。子进程方便取消与回收内存，仍然拥有当前用户的文件权限，不能把未知来源的代码当作插件执行。
 
+## 链接解析和选档
+
+[解析服务](../studio/previews.py) 在制作队列之外复用同一套工作进程管理。每次解析独立计时、取消和清理，最多并行两次。安装版只启用登记过的插件。
+
+1. 页面调用 `POST /api/inspect`，只传视频链接和主动选择的配置标识。提供方规范化地址，模拟解析并将有限的展示字段写入 [inspection.v1.json 规定的文件](../contracts/inspection.v1.json)。页面拿到的是清单、M4A 估算和一次性编号。不会返回直连流地址、请求头或 Cookie。
+2. 服务读完即清理解析目录。当前进程最多暂存 32 份清单，15 分钟后不再接受。用户改链接或配置时，页面会中止旧请求并撤销选择。
+3. 链接制作调用 `POST /api/jobs`，必须附带 `preview_id` 和 `format_id`。服务核对原始链接、配置顺序、音轨编号和下载确认，在提交成功后消费清单。下载使用解析所得的规范地址，限定具体格式并复核返回编号。音轨消失时停止并提示重新解析。本地上传和母带复用不经过这里。
+4. 两种大小分别算。源文件优先取平台大小，其次是近似大小，最后才用码率和时长估算。含画面时绝不用总码率推音频码率。导出大小使用与编码器共用的目标码率，实际输出仍按文件计量。yt-dlp 原始字段见 [输出模板说明](https://github.com/yt-dlp/yt-dlp#output-template)。
+
 ## 文件与进程契约
 
-权威声明在 [protocol.py](../studio/core/protocol.py)。[请求](../contracts/request.v1.json)、[事件](../contracts/event.v1.json)、[插件参数](../contracts/plugins.json) 和 [播放数据](../contracts/playback.v1.json) 由 `python -m scripts.contracts` 生成。若声明变化，先核对兼容性，再生成并提交同一批改动。路径安全、文件存在性、音轨等语义检查仍需运行验证器，单看 JSON Schema 无法验证磁盘内容。
+权威声明在 [protocol.py](../studio/core/protocol.py) 和 [source.py](../studio/core/source.py)。[请求](../contracts/request.v1.json)、[事件](../contracts/event.v1.json)、[插件参数](../contracts/plugins.json) 和 [播放数据](../contracts/playback.v1.json) 由 `python -m scripts.contracts` 生成。若声明变化，先核对兼容性，再生成并提交同一批改动。路径安全、文件存在性、音轨等语义检查仍需运行验证器，单看 JSON Schema 无法验证磁盘内容。
 
 - 每个任务一个随机目录。工作进程收到任务目录和一份 UTF-8 请求。标准输入以 EOF 结束。请求包含 `version`、`plugin`、`folder`、`source`、`params`。音频留在磁盘，路径必须相对任务目录，不能引用其他任务。
 - 标准输出每行一条 JSON。允许多条 `progress`，最后恰好一条 `result` 或 `error`。成功要同时满足版本、文件类型、位置、非空和进程退出码检查。失败只返回可显示的短消息。命令行原始输出、文件路径和登录信息不进入页面。
@@ -37,7 +47,7 @@
 
 **复用现有下载引擎。** 在 `sites.py` 内新增一个从解析后的 URL 返回 `Target` 或 `None` 的函数，登记到 `SITES`。只接收明确支持的主机和内容形态，重建规范地址，限定提取器。补上正例、相似域名、短链跳转和播放列表反例。需要提示用户时同步调整网页。
 
-**引入其他音源。** 新建提供方，提供 `PLUGIN`、`build(url, keys)` 和 `choices()`。无需登录可返回空选项。无法识别的链接返回 `None`，已识别且参数错误就明确拒绝。添加到 `SOURCES`。插件只输出一个 `media` 文件，其余步骤无须知道请求来自哪里。不同服务的配置标识要有各自的命名空间。
+**引入其他音源。** 新建提供方，提供 `INSPECT`、`PLUGIN`、`build(url, keys, *, inspect=False, format_id=None)` 和 `choices()`。无需登录可返回空选项。无法识别的链接返回 `None`，已识别且参数错误就明确拒绝。添加到 `SOURCES`。解析插件输出 `inspection` 文件，下载插件接收指定的音轨编号并输出一个 `media` 文件。其余步骤无须知道请求来自哪里。不同服务的配置标识要有各自的命名空间。
 
 **新增处理步骤。** 仿照 [提取插件](../studio/plugins/decode.py) 定义严格的参数类和 `handler(ctx, options)`。按需提供环境检查 `probe` 和安装操作 `provision`。在 `ROLES` 登记，按用户选择在 `prepare` 或 `finish` 插入 `plugin.bind(...)`。决定它应在原调母带保存之前还是之后执行。前者的结果可被所有新版本复用，后者每次换调重新计算。
 

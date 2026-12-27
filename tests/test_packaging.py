@@ -2,6 +2,7 @@
 
 import hashlib
 import sys
+from dataclasses import replace
 from zipfile import ZipFile
 
 import pytest
@@ -36,16 +37,23 @@ def test_source_bundle_is_reproducible_and_excludes_runtime(tmp_path):
 @pytest.mark.skipif(sys.platform != "darwin", reason="macOS 应用升级锁")
 def test_install_requires_service_exit(tmp_path, monkeypatch):
     state = tmp_path / "user data"
-    monkeypatch.setattr(install_macos, "STATE", state)
+    app = replace(install_macos.variant(), state=state)
     calls = []
-    monkeypatch.setattr(install_macos, "_replace", lambda: calls.append(1))
+    monkeypatch.setattr(install_macos, "_replace", lambda item: calls.append(item))
     with runtime_lock(state, installing=False):
         with runtime_lock(state, installing=False), pytest.raises(SystemExit, match="退出"):
-            install_macos.install()
+            install_macos.install(app)
         assert calls == []
     with runtime_lock(state, installing=True):
         with pytest.raises(SystemExit, match="重新启动"), runtime_lock(state, installing=False):
             pytest.fail("安装期间不应启动")
         assert calls == []
-    install_macos.install()
-    assert calls == [1]
+    install_macos.install(app)
+    assert calls == [app]
+
+
+def test_side_by_side_has_separate_runtime_and_identity():
+    primary, other = install_macos.variant(), install_macos.variant(True)
+    assert primary.name == "伴奏工坊.app" and primary.state.name == "BackingStudio"
+    assert other.name != primary.name and other.identifier != primary.identifier
+    assert primary.state != other.state and install_macos.VERSION in other.name

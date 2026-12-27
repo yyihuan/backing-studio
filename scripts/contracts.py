@@ -4,6 +4,7 @@ import json
 
 from studio.catalog import REGISTRY
 from studio.core.protocol import EVENT, Request
+from studio.core.source import Inspection
 from studio.delivery import Playback
 from studio.paths import ROOT
 
@@ -21,6 +22,7 @@ def snapshots() -> dict[str, str]:
     models = {
         "request.v1.json": Request.model_json_schema(),
         "event.v1.json": events,
+        "inspection.v1.json": Inspection.model_json_schema(),
         "playback.v1.json": Playback.model_json_schema(),
         "plugins.json": {
             p.key: {

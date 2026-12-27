@@ -4,9 +4,11 @@ import Foundation
 
 // 只管理同目录的服务。音频、授权和任务状态都由 Python 端负责。
 final class Launcher: NSObject, NSApplicationDelegate {
+    static let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "伴奏工坊"
+    static let state = Bundle.main.object(forInfoDictionaryKey: "StudioDataFolder") as? String ?? "BackingStudio"
     let base = Bundle.main.resourceURL!.appendingPathComponent("program", isDirectory:true)
     let dataFolder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("BackingStudio", isDirectory:true)
+        .appendingPathComponent(Launcher.state, isDirectory:true)
     let check = CommandLine.arguments.contains("--check-launch")
     let server = Process()
     let output = Pipe()
@@ -46,14 +48,14 @@ final class Launcher: NSObject, NSApplicationDelegate {
         if !check {
             item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
             item.button?.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "伴奏工坊")
-            item.button?.toolTip = "伴奏工坊"
+            item.button?.toolTip = Launcher.name
             let menu = NSMenu()
             menu.addItem(entry)
             entry.target = self
             let folder = menu.addItem(withTitle: "显示本机数据目录", action: #selector(showFolder), keyEquivalent: "")
             folder.target = self
             menu.addItem(.separator())
-            let quit = menu.addItem(withTitle: "退出伴奏工坊…", action: #selector(quitApp), keyEquivalent: "q")
+            let quit = menu.addItem(withTitle: "退出\(Launcher.name)…", action: #selector(quitApp), keyEquivalent: "q")
             quit.target = self
             item.menu = menu
         }
@@ -111,7 +113,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
                     }
                 }.resume()
             } else {
-                entry.title = "打开伴奏工坊"
+                entry.title = "打开\(Launcher.name)"
                 entry.action = #selector(openApp)
                 openApp()
             }
@@ -136,7 +138,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
         if closing { return .terminateLater }
         if !check && address != nil {
             let alert = NSAlert()
-            alert.messageText = "退出伴奏工坊？"
+            alert.messageText = "退出\(Launcher.name)？"
             alert.informativeText = "正在制作的任务会停止，未下载的成品和临时母带会被清理。"
             alert.addButton(withTitle: "继续使用")
             alert.addButton(withTitle: "退出并清理")

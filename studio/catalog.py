@@ -5,6 +5,7 @@ from functools import partial
 from pydantic import Field
 
 from .core.protocol import Kind, Plan, Registry, Step, Strict, UserError, check_chain
+from .core.source import FormatId, ProfileKeys
 from .delivery import approve, audit_content
 from .media import Semitones
 from .plugins import decode, export, links, pitch, roformer
@@ -20,7 +21,7 @@ ROLES = {
 
 def assemble(sources, roles) -> Registry:
     return Registry(
-        *(s.PLUGIN for s in sources),
+        *(plugin for s in sources for plugin in (s.INSPECT, s.PLUGIN)),
         *roles.values(),
         audits={roles["export"].key: audit_content},
     )
@@ -42,7 +43,20 @@ class Submission(Settings):
     separate: bool = True
     url: str = Field(default="", max_length=4096)
     authorized: bool = False
-    profiles: list[str] = Field(default_factory=list, max_length=32)
+    profiles: ProfileKeys = Field(default_factory=list)
+
+
+class ReviewedSubmission(Submission):
+    preview_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    format_id: FormatId
+
+
+def source_step(url: str, profiles: list[str], *, inspect=False, format_id=None) -> Step:
+    for provider in SOURCES:
+        step = provider.build(url, profiles, inspect=inspect, format_id=format_id)
+        if step is not None:
+            return step
+    raise UserError("未识别该链接，请粘贴单条 B 站或 YouTube 视频链接。")
 
 
 def finish(steps: list[Step], initial: Kind | None, settings: Settings) -> Plan:
@@ -65,13 +79,8 @@ def prepare(form: Submission, upload: bool) -> Plan:
     if not upload:
         if not form.authorized:
             raise UserError("请先确认有权下载此内容。")
-        for provider in SOURCES:
-            step = provider.build(form.url, form.profiles)
-            if step is not None:
-                steps.append(step)
-                break
-        else:
-            raise UserError("未识别该链接，请粘贴单条 B 站或 YouTube 视频链接。")
+        choice = form.format_id if isinstance(form, ReviewedSubmission) else None
+        steps.append(source_step(form.url, form.profiles, format_id=choice))
     steps.append(ROLES["decode"].bind())
     if form.separate:
         steps.append(ROLES["separate"].bind())
