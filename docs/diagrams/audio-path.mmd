@@ -1,0 +1,12 @@
+flowchart TD
+  Local[本地音视频] --> Decode[提取第一条音轨]
+  Remote[授权链接] -->|获取音源| Decode
+  Decode -->|去人声| Backing[分离伴奏]
+  Decode -->|保留全部声音| Base[原调母带]
+  Backing --> Base
+  Base --> Choose{半音数}
+  Copy[历史母带副本] --> Choose
+  Choose -->|非零| Pitch[保持原速升降调]
+  Choose -->|零| Export[导出并回读校验]
+  Pitch --> Export
+  Export --> Listen[试听与下载]

@@ -1,0 +1,179 @@
+{
+  "$defs": {
+    "Asset": {
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "maxLength": 256,
+          "title": "File",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/Kind"
+        }
+      },
+      "required": [
+        "kind",
+        "file"
+      ],
+      "title": "Asset",
+      "type": "object"
+    },
+    "Failure": {
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "error",
+          "default": "error",
+          "title": "Event",
+          "type": "string"
+        },
+        "message": {
+          "maxLength": 360,
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event",
+        "message"
+      ],
+      "title": "Failure",
+      "type": "object"
+    },
+    "Kind": {
+      "enum": [
+        "media",
+        "pcm",
+        "master",
+        "m4a",
+        "wav"
+      ],
+      "type": "string"
+    },
+    "Progress": {
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "progress",
+          "default": "progress",
+          "title": "Event",
+          "type": "string"
+        },
+        "fraction": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Fraction",
+          "type": "number"
+        },
+        "message": {
+          "maxLength": 140,
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event",
+        "fraction",
+        "message"
+      ],
+      "title": "Progress",
+      "type": "object"
+    },
+    "Result": {
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "result",
+          "default": "result",
+          "title": "Event",
+          "type": "string"
+        },
+        "files": {
+          "items": {
+            "$ref": "#/$defs/Asset"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Files",
+          "type": "array"
+        },
+        "metrics": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              }
+            ]
+          },
+          "title": "Metrics",
+          "type": "object"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 12,
+          "title": "Notes",
+          "type": "array"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 140,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "version": {
+          "const": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "event",
+        "version",
+        "files"
+      ],
+      "title": "Result",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "error": "#/$defs/Failure",
+      "progress": "#/$defs/Progress",
+      "result": "#/$defs/Result"
+    },
+    "propertyName": "event"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/Progress"
+    },
+    {
+      "$ref": "#/$defs/Result"
+    },
+    {
+      "$ref": "#/$defs/Failure"
+    }
+  ]
+}

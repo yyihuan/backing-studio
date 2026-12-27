@@ -1,0 +1,129 @@
+{
+  "decode": {
+    "accepts": [],
+    "consumes": [
+      "media"
+    ],
+    "params": {
+      "additionalProperties": false,
+      "properties": {},
+      "title": "Strict",
+      "type": "object"
+    },
+    "produces": [
+      "pcm"
+    ]
+  },
+  "export": {
+    "accepts": [
+      "m4a"
+    ],
+    "consumes": [
+      "pcm",
+      "master"
+    ],
+    "params": {
+      "additionalProperties": false,
+      "properties": {
+        "wav": {
+          "title": "Wav",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "wav"
+      ],
+      "title": "Format",
+      "type": "object"
+    },
+    "produces": [
+      "m4a",
+      "wav"
+    ]
+  },
+  "pitch": {
+    "accepts": [],
+    "consumes": [
+      "pcm",
+      "master"
+    ],
+    "params": {
+      "additionalProperties": false,
+      "properties": {
+        "semitones": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 0,
+              "maximum": 12,
+              "minimum": -12,
+              "type": "integer"
+            },
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 12,
+              "minimum": -12,
+              "type": "integer"
+            }
+          ],
+          "title": "Semitones"
+        }
+      },
+      "required": [
+        "semitones"
+      ],
+      "title": "Shift",
+      "type": "object"
+    },
+    "produces": [
+      "master",
+      "m4a"
+    ]
+  },
+  "roformer": {
+    "accepts": [],
+    "consumes": [
+      "pcm"
+    ],
+    "params": {
+      "additionalProperties": false,
+      "properties": {},
+      "title": "Strict",
+      "type": "object"
+    },
+    "produces": [
+      "master"
+    ]
+  },
+  "ytdlp": {
+    "accepts": [],
+    "consumes": [
+      null
+    ],
+    "params": {
+      "additionalProperties": false,
+      "properties": {
+        "profiles": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Profiles",
+          "type": "array"
+        },
+        "url": {
+          "maxLength": 4096,
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "title": "Link",
+      "type": "object"
+    },
+    "produces": [
+      "media"
+    ]
+  }
+}

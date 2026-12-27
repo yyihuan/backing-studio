@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="studio" content="__SESSION__"><meta name="theme-color" content="#f6f5f1">
+<title>伴奏工坊</title><link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
+</head>
+<body>
+<svg id="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M3 10h18"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="m10 14 4-4m-6 1L5 14a4 4 0 0 0 5.7 5.7l3.1-3.1M10 7.5l3.3-3.2A4 4 0 0 1 19 10l-3 3"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+<symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.25"/><path d="M9 9a3 3 0 1 1 4 2.83c-1 .38-1 1.17-1 2.17m0 3h.01"/></symbol>
+<symbol id="i-headset" viewBox="0 0 24 24"><path d="M3 15v-3.5a9 9 0 1 1 18 0V15M5 13h2v7H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2Zm14 0h-2v7h2a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2Z"/></symbol>
+<symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4" stroke-width="2.2"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2-5.6L3 9m0-5v5h5m4-2v5l3.5 2"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.8a1 1 0 0 1 1.5-.9l12 7.2a1 1 0 0 1 0 1.8l-12 7.2a1 1 0 0 1-1.5-.9Z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+<symbol id="i-replay" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2-5.5L4 9m0-6v6h6"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+</svg>
+<header><div class="wrap header">
+<div class="brand"><img src="/mark.svg" width="36" height="36" alt="">伴奏工坊</div>
+<div class="utilities"><span id="online" class="indicator"><i></i>正在连接</span>
+<button id="help"><svg><use href="#i-help"/></svg>使用说明</button></div>
+</div></header>
+<main class="wrap">
+<section class="workspace">
+<section class="panel controls" aria-labelledby="editorTitle">
+<div class="row heading"><h1 id="editorTitle">制作伴奏</h1><button id="reset" class="subtle"><svg><use href="#i-replay"/></svg>重置</button></div>
+<div class="tabs" role="group" aria-label="音源类型">
+<button aria-pressed="true" id="local"><svg><use href="#i-file"/></svg>本地文件</button>
+<button aria-pressed="false" id="link"><svg><use href="#i-link"/></svg>视频链接</button></div>
+<div id="source">
+<input type="file" hidden id="file" accept="audio/*,video/*,.m4a,.flac,.mkv,.webm,.opus,.aif,.aac,.ape,.mov,.avi">
+<button id="drop">
+<span class="circle"><svg><use id="dropIcon" href="#i-upload"/></svg></span>
+<strong id="dropTitle">拖入音视频，或<span>选择文件</span></strong>
+<small id="dropInfo">支持 MP4、M4A、MP3、WAV、FLAC 等格式</small>
+</button>
+</div>
+<div id="remote" hidden>
+<input id="url" type="url" inputmode="url" spellcheck="false" autocomplete="off" maxlength="4096" placeholder="粘贴 B 站或 YouTube 视频链接" aria-label="视频链接">
+<div class="row auth"><button id="findProfiles" class="text-button">选择浏览器配置</button><small id="authInfo">默认公开访问</small></div>
+<div id="profiles" hidden></div>
+<label class="check permit"><input type="checkbox" id="permit">我有权下载此内容，且不含受版权保护的音乐</label>
+</div>
+<div id="reuse" hidden><div class="circle"><svg><use href="#i-wave"/></svg></div><div><strong id="baseName"></strong><small>使用原调母带，无需重复分离</small></div><button id="newSource" aria-label="更换音源"><svg><use href="#i-x"/></svg></button></div>
+<div class="option row" id="separation"><div><label for="separate">去除人声</label><small id="separateNote">保留伴奏，已有伴奏时可关闭</small></div>
+<label class="switch"><input type="checkbox" id="separate" role="switch" checked><span></span></label></div>
+<div class="option key">
+<div class="row"><label for="pitch">升降调</label><div class="keyTools">
+<button id="down" aria-label="降低一个半音">−</button><button id="restore" title="恢复原调" aria-label="恢复原调">原调</button><button id="up" aria-label="升高一个半音">+</button></div></div>
+<input type="range" min="-12" max="12" step="1" value="0" id="pitch">
+<div class="ticks"><span>−12</span><span>−6</span><span>0</span><span>+6</span><span>+12</span></div>
+<small id="large" hidden>变调幅度较大，建议戴耳机检查鼓点、弦乐和尾音。</small>
+</div>
+<div class="option row format"><div><span class="label">导出格式</span><small>高码率 M4A</small></div><label class="check"><input id="wav" type="checkbox">另存 24 位 WAV</label></div>
+<p role="status" id="unavailable" hidden></p>
+<p role="alert" id="error" hidden></p>
+<button class="primary" id="start" disabled><svg><use href="#i-wave"/></svg><span>开始制作</span></button>
+</section>
+<section class="panel preview" id="preview" aria-label="试听台">
+<div class="row previewHeading"><h2><svg><use href="#i-headset"/></svg>试听台</h2><span class="indicator" id="state" role="status"><i></i><span>待机</span></span></div>
+<div class="deck" aria-hidden="true">
+<div class="rim"><div class="disc"><div class="grooves"></div><div class="shine"></div><div class="sticker"><span>伴 奏 工 坊</span><b>33⅓</b><i class="hole"></i><strong id="stickerKey">0</strong><em>立体声</em></div></div></div>
+<img alt="" src="/deck.svg" class="tonearm">
+</div>
+<div class="player">
+<h3 id="track">等待制作</h3><p id="summary">完成后可在这里试听和下载</p>
+<div class="transport">
+<button id="play" disabled aria-label="播放"><svg><use id="playIcon" href="#i-play"/></svg></button>
+<span id="position">0:00</span><div class="wave"><canvas id="wave"></canvas><input id="seek" type="range" disabled min="0" max="1000" value="0" aria-label="播放位置"></div><span id="duration">0:00</span>
+</div>
+<audio id="audio" preload="metadata"></audio>
+<div class="downloads" id="downloads"><a id="m4a" aria-disabled="true"><svg><use href="#i-upload"/></svg>下载 M4A</a><a id="wavFile" hidden><svg><use href="#i-upload"/></svg>下载 WAV</a></div>
+<div id="work" hidden><div class="progressLine"><i id="progress"></i></div><div class="row"><span id="workText" aria-live="polite"></span><button id="stop">取消任务</button></div></div>
+<div class="versionTools"><button id="compare" hidden></button><button id="again" hidden>用原调母带再做一版 <svg><use href="#i-arrow"/></svg></button></div>
+</div>
+</section>
+</section>
+<div id="notes" hidden></div>
+<section class="jobs" aria-labelledby="historyTitle">
+<div class="row"><h2 id="historyTitle"><svg><use href="#i-clock"/></svg>本次任务 <span id="count">0</span></h2><small>退出程序前，请下载要保留的文件</small></div>
+<div id="list"></div>
+</section>
+</main>
+<dialog id="guide" aria-labelledby="guideTitle">
+<div class="row"><h2 id="guideTitle">使用说明</h2><button id="close" aria-label="关闭"><svg><use href="#i-x"/></svg></button></div>
+<h3>音源与授权</h3>
+<p>本地文件通过本机回环地址传给程序。单次选择一个文件，最大 <span id="limits">2 GiB，30 分钟</span>。视频取第一条音轨。</p>
+<p>链接支持 B 站和 YouTube 的单条视频。只下载有权使用且不含受版权保护音乐的内容。若已有自己的录音，请直接使用本地文件。</p>
+<p>仅在点击查找时列出可用的浏览器配置。勾选后，yt-dlp 会按顺序尝试所选配置，再尝试公开访问。授权范围是所选浏览器配置，建议选专用配置。程序不显示或导出 Cookie 内容。系统可能会弹出授权提示。</p>
+<h3>音高与听感</h3>
+<p>已是伴奏可关闭去人声。每一格是一个半音，正数升调，负数降调，速度保持不变。0 会跳过升降调。大幅变调可能影响音色，请重点听鼓点、弦乐和尾音。</p>
+<h3>试听与保存</h3>
+<p>队列按顺序处理。完成后可拖动波形试听，下载 M4A 或可选的 24 位 WAV。点击「用原调母带再做一版」就能换调，避免重复分离。同一母带有不同调的成品时，点击「同段对比」会保留播放位置，在两个版本间切换。</p>
+<p>本次任务在同一服务中可刷新恢复。移除任务或正常退出服务会清理临时文件，已下载的文件不受影响。关闭网页不会停止程序。Mac 应用可从菜单栏的波形图标退出，命令行启动时请在启动窗口按 Ctrl+C。</p>
+<p id="env"></p>
+</dialog>
+<div id="notice" role="status" hidden></div>
+</body></html>

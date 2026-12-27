@@ -1,0 +1,54 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "encoding": {
+      "default": "master",
+      "enum": [
+        "master",
+        "companion"
+      ],
+      "title": "Encoding",
+      "type": "string"
+    },
+    "kbps": {
+      "minimum": 1,
+      "title": "Kbps",
+      "type": "integer"
+    },
+    "peak_db": {
+      "maximum": -1.0,
+      "title": "Peak Db",
+      "type": "number"
+    },
+    "peaks": {
+      "items": {
+        "maximum": 100,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "maxItems": 240,
+      "minItems": 240,
+      "title": "Peaks",
+      "type": "array"
+    },
+    "rate": {
+      "exclusiveMinimum": 0,
+      "title": "Rate",
+      "type": "integer"
+    },
+    "seconds": {
+      "exclusiveMinimum": 0,
+      "title": "Seconds",
+      "type": "number"
+    }
+  },
+  "required": [
+    "seconds",
+    "rate",
+    "kbps",
+    "peak_db",
+    "peaks"
+  ],
+  "title": "Playback",
+  "type": "object"
+}

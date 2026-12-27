@@ -1,0 +1,86 @@
+{
+  "$defs": {
+    "Asset": {
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "maxLength": 256,
+          "title": "File",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/Kind"
+        }
+      },
+      "required": [
+        "kind",
+        "file"
+      ],
+      "title": "Asset",
+      "type": "object"
+    },
+    "Component": {
+      "pattern": "^[a-z][a-z0-9_-]{0,47}$",
+      "type": "string"
+    },
+    "JsonValue": {},
+    "Kind": {
+      "enum": [
+        "media",
+        "pcm",
+        "master",
+        "m4a",
+        "wav"
+      ],
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "companions": {
+      "items": {
+        "$ref": "#/$defs/Asset"
+      },
+      "maxItems": 7,
+      "title": "Companions",
+      "type": "array"
+    },
+    "folder": {
+      "$ref": "#/$defs/Component"
+    },
+    "params": {
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "title": "Params",
+      "type": "object"
+    },
+    "plugin": {
+      "$ref": "#/$defs/Component"
+    },
+    "source": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Asset"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "version": {
+      "const": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version",
+    "plugin",
+    "folder",
+    "source",
+    "params"
+  ],
+  "title": "Request",
+  "type": "object"
+}

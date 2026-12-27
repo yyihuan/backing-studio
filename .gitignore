@@ -1,0 +1,15 @@
+.venv*/
+.scratch/
+.cache/
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+assets/models/
+assets/bin/
+.local/
+.DS_Store
+伴奏工坊.app/

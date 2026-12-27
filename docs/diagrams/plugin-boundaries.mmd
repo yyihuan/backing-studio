@@ -1,0 +1,10 @@
+flowchart TD
+  Web[本机网页与服务] -->|任务参数| Catalog[组装入口]
+  Catalog -->|步骤计划| Jobs[任务队列]
+  Catalog -.->|启动时登记| Registry[插件登记表]
+  Jobs -->|分步执行| Runner[进程管理]
+  Runner -->|请求 JSON| Worker[独立工作进程]
+  Registry -->|选定一个插件| Worker
+  Worker -->|读写文件| Files[任务专用目录]
+  Jobs -->|末步结果| Approval[成品验收]
+  Approval -->|核对音轨| Files
